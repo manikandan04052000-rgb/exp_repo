@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Expense Voice AI</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            font-family: sans-serif;
+            background: #020617;
+            color: #fff;
+            padding: 20px;
+        }
+        
+        .card {
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+        }
+        
+        input {
+            width: 100%;
+            padding: 10px;
+            margin: 5px 0;
+        }
+        
+        button {
+            padding: 10px;
+            width: 100%;
+            margin-top: 10px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h2>🎤 Expense Voice Assistant</h2>
+
+    <div class="card">
+        <input id="date" placeholder="Date">
+        <input id="cat" placeholder="Category">
+        <input id="amt" placeholder="Amount">
+        <input id="note" placeholder="Note">
+
+        <input id="budget" value="30000" placeholder="Budget">
+
+        <button onclick="addExpense()">Add Expense</button>
+        <button onclick="startVoice()">🎤 Speak</button>
+    </div>
+
+    <div class="card">
+        <h3 id="total"></h3>
+        <h3 id="balance"></h3>
+        <h3 id="top"></h3>
+    </div>
+
+    <div class="card">
+        <table border="1" width="100%">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Cat</th>
+                    <th>Amt</th>
+                    <th>Note</th>
+                    <th>X</th>
+                </tr>
+            </thead>
+            <tbody id="list"></tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <canvas id="pie"></canvas>
+    </div>
+
+    <script>
+        let expenses = JSON.parse(localStorage.getItem("exp")) || [];
+        let chart;
+
+        // 🔊 Speak function
+        function speak(msg) {
+            let speech = new SpeechSynthesisUtterance(msg);
+            speech.lang = "en-IN";
+            speechSynthesis.speak(speech);
+        }
+
+        // ➕ Add Expense
+        function addExpense() {
+            let d = date.value || new Date().getDate();
+            let c = cat.value;
+            let a = +amt.value;
+            let n = note.value;
+
+            if (!c || !a) return alert("Fill details");
+
+            expenses.push({
+                id: Date.now(),
+                d,
+                c,
+                a,
+                n
+            });
+            localStorage.setItem("exp", JSON.stringify(expenses));
+
+            speak("Expense added");
+
+            date.value = cat.value = amt.value = note.value = "";
+            render();
+        }
+
+        // ❌ Delete
+        function del(id) {
+            expenses = expenses.filter(e => e.id !== id);
+            localStorage.setItem("exp", JSON.stringify(expenses));
+            speak("Deleted");
+            render();
+        }
+
+        // 🎤 Voice Input
+        function startVoice() {
+
+            const rec = new(window.SpeechRecognition || window.webkitSpeechRecognition)();
+
+            rec.lang = "en-IN";
+            rec.start();
+
+            rec.onresult = function(e) {
+                let text = e.results[0][0].transcript.toLowerCase();
+                alert("You said: " + text);
+
+                // Smart parsing
+                let amount = text.match(/\d+/);
+                amount = amount ? amount[0] : null;
+
+                let words = text.split(" ");
+                let category = words.find(w => isNaN(w));
+
+                if (amount && category) {
+                    amt.value = amount;
+                    cat.value = category;
+                    date.value = new Date().getDate();
+
+                    speak("Adding " + category + " expense");
+                    addExpense();
+                } else {
+                    speak("Please say like food 200");
+                }
+            }
+
+            rec.onerror = () => speak("Voice error");
+        }
+
+        // 📊 Render UI
+        function render() {
+            let list = document.getElementById("list");
+            list.innerHTML = "";
+
+            let total = 0;
+            let cats = {};
+
+            expenses.forEach(e => {
+                total += e.a;
+                cats[e.c] = (cats[e.c] || 0) + e.a;
+
+                list.innerHTML += `
+   <tr>
+   <td>${e.d}</td>
+   <td>${e.c}</td>
+   <td>₹${e.a}</td>
+   <td>${e.n}</td>
+   <td><button onclick="del(${e.id})">X</button></td>
+   </tr>`;
+            });
+
+            let budget = +budgetInput.value || 0;
+            let balance = budget - total;
+
+            totalEl.innerText = "Total: ₹" + total;
+            balanceEl.innerText = "Balance: ₹" + balance;
+
+            if (total > budget) {
+                speak("Warning. Budget exceeded");
+            }
+
+            // Top category
+            let top = Object.keys(cats).sort((a, b) => cats[b] - cats[a])[0];
+            document.getElementById("top").innerText = "Top: " + (top || "-");
+
+            // Chart
+            if (chart) chart.destroy();
+            chart = new Chart(pie, {
+                type: "doughnut",
+                data: {
+                    labels: Object.keys(cats),
+                    datasets: [{
+                        data: Object.values(cats)
+                    }]
+                }
+            });
+        }
+
+        render();
+    </script>
+
+</body>
+
+</html>
